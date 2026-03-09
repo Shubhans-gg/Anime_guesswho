@@ -1,0 +1,584 @@
+<!DOCTYPE html>
+<html lang="en">
+<head><meta name="viewport" content="width=device-width, initial-scale=1.0">
+<meta charset="UTF-8">
+<title>Guess Who – Anime Edition</title>
+
+<style>
+body {
+    background:#111;
+    color:white;
+    font-family:Arial, sans-serif;
+    text-align:center;
+}
+
+h1 { margin:20px 0; }
+
+/* Counter */
+#counter {
+    font-size:18px;
+    margin:6px 0 10px;
+    color:#aaa;
+}
+#counter span { color:white; font-weight:bold; }
+
+/* Controls */
+.controls {
+    display:flex;
+    justify-content:center;
+    gap:10px;
+    flex-wrap:wrap;
+    margin:0 0 10px;
+}
+.controls button {
+    background:#222;
+    color:white;
+    border:1px solid #444;
+    border-radius:8px;
+    padding:8px 18px;
+    font-size:14px;
+    cursor:pointer;
+    transition:background 0.2s;
+}
+.controls button:hover { background:#333; }
+
+/* Lock pick mode — cards glow on hover */
+body.pick-mode .card:not(.locked-choice) img {
+    outline: 3px solid transparent;
+    transition: outline 0.15s, filter 0.3s;
+}
+body.pick-mode .card:not(.locked-choice):hover img {
+    outline: 3px solid #f4a261;
+}
+
+/* Locked choice card */
+.card.locked-choice {
+    position: relative;
+}
+.card.locked-choice img {
+    outline: 4px solid #e63946 !important;
+    border-radius: 10px;
+}
+.card.locked-choice::after {
+    content: '🔒 MY CHARACTER';
+    position: absolute;
+    bottom: 28px;
+    left: 0; right: 0;
+    background: rgba(230,57,70,0.85);
+    color: white;
+    font-size: 11px;
+    font-weight: bold;
+    letter-spacing: 0.05em;
+    padding: 4px 0;
+    pointer-events: none;
+}
+
+/* Lock banner */
+#lock-banner {
+    display:none;
+    background:#1a1a1a;
+    border:2px solid #f4a261;
+    border-radius:12px;
+    max-width:460px;
+    margin:0 auto 14px;
+    padding:14px 20px;
+    font-size:15px;
+}
+#lock-banner.visible { display:block; }
+#lock-banner strong { color:#f4a261; font-size:17px; }
+#lock-banner p { color:#aaa; font-size:13px; margin:6px 0 10px; }
+#lock-banner button {
+    background:#e63946;
+    color:white;
+    border:none;
+    border-radius:8px;
+    padding:7px 20px;
+    font-size:13px;
+    cursor:pointer;
+    margin: 0 4px;
+}
+#lock-banner button.cancel-btn {
+    background:#333;
+}
+
+/* Reveal overlay */
+#reveal-overlay {
+    display:none;
+    position:fixed;
+    inset:0;
+    background:rgba(0,0,0,0.88);
+    z-index:999;
+    justify-content:center;
+    align-items:center;
+    flex-direction:column;
+}
+#reveal-overlay.visible { display:flex; }
+#reveal-overlay img {
+    width:180px;
+    height:180px;
+    object-fit:cover;
+    border-radius:14px;
+    border:4px solid #e63946;
+    margin-bottom:14px;
+}
+#reveal-overlay .reveal-name {
+    font-size:26px;
+    font-weight:bold;
+    color:#ffd54f;
+    margin-bottom:8px;
+}
+#reveal-overlay p {
+    color:#aaa;
+    font-size:14px;
+    margin-bottom:18px;
+}
+#reveal-overlay button {
+    background:#e63946;
+    color:white;
+    border:none;
+    border-radius:8px;
+    padding:9px 26px;
+    font-size:15px;
+    cursor:pointer;
+}
+
+/* Grid — 6 columns */
+.grid {
+    display:grid;
+    grid-template-columns:repeat(6,1fr);
+    gap:14px;
+    max-width:1100px;
+    margin:auto;
+    padding:20px;
+}
+
+.card { cursor:pointer; }
+
+.card img {
+    width:100%;
+    height:140px;
+    object-fit:cover;
+    border-radius:10px;
+    transition:filter 0.3s ease;
+}
+
+.card.grayscale img { filter:grayscale(100%); }
+
+.name { margin-top:6px; font-size:14px; }
+
+@media (max-width: 768px) {
+    .grid { grid-template-columns:repeat(3,1fr); gap:10px; }
+    .card img { height:180px; }
+    .name { font-size:16px; }
+}
+@media (max-width: 480px) {
+    .grid { grid-template-columns:repeat(2,1fr); }
+    .card img { height:200px; }
+}
+</style>
+</head>
+
+<body>
+
+<h1>🎭 Guess Who – Anime Edition</h1>
+
+<div id="counter">🟢 <span id="rem">50</span> / <span id="tot">50</span> remaining</div>
+
+<div class="controls">
+  <button onclick="resetAll()">↺ Reset</button>
+  <button id="lockBtn" onclick="startLockPick()">🔒 Lock My Character</button>
+  <button id="revealBtn" onclick="revealChoice()" style="display:none">👁️ Reveal My Character</button>
+</div>
+
+<!-- Lock banner shown during pick mode -->
+<div id="lock-banner">
+  <strong>🔒 Pick Your Secret Character</strong>
+  <p>Tap any character to lock them in — your opponent won't see who you chose!</p>
+  <button class="cancel-btn" onclick="cancelLock()">Cancel</button>
+</div>
+
+<!-- Fullscreen reveal overlay -->
+<div id="reveal-overlay">
+  <img id="reveal-img" src="" alt="">
+  <div class="reveal-name" id="reveal-name"></div>
+  <p>This is your locked character — show this only to yourself!</p>
+  <button onclick="closeReveal()">Close</button>
+</div>
+
+<div class="grid" id="grid">
+
+<div class="card" onclick="handleCardClick(this)">
+<img loading="lazy" src="https://static0.moviewebimages.com/wordpress/wp-content/uploads/2022/05/Attack-on-Titan.png?q=70&fit=crop&w=1200&h=628&dpr=1">
+<div class="name">Levi Ackerman</div>
+</div>
+
+<div class="card" onclick="handleCardClick(this)">
+<img loading="lazy" src="https://static0.colliderimages.com/wordpress/wp-content/uploads/2022/05/attack-on-titan-mikasa-ackerman.jpg?w=1200&h=675&fit=crop">
+<div class="name">Mikasa Ackerman</div>
+</div>
+
+<div class="card" onclick="handleCardClick(this)">
+<img loading="lazy" src="https://encrypted-tbn0.gstatic.com/images?q=tbn:ANd9GcT7jHGfXsidSRdhryW77uUChr6BfGUYLplwGg&s">
+<div class="name">Ereh</div>
+</div>
+
+<div class="card" onclick="handleCardClick(this)">
+<img loading="lazy" src="https://encrypted-tbn0.gstatic.com/images?q=tbn:ANd9GcQ8xzeKX359fFe33Q6z6GABpN6WCL2h5cAAAQ&s">
+<div class="name">Armin Arlet</div>
+</div>
+
+<div class="card" onclick="handleCardClick(this)">
+<img loading="lazy" src="https://encrypted-tbn0.gstatic.com/images?q=tbn:ANd9GcTq_NifdwvIMVmQ50kYg80zcqefZKEAeGAm6w&s">
+<div class="name">Erwin Smith</div>
+</div>
+
+<div class="card" onclick="handleCardClick(this)">
+<img loading="lazy" src="https://myanimelist.net/images/characters/13/489878.jpg">
+<div class="name">Zeke Jaegar</div>
+</div>
+
+<div class="card" onclick="handleCardClick(this)">
+<img loading="lazy" src="https://myanimelist.net/images/characters/9/206357.jpg">
+<div class="name">Annie Leonhart</div>
+</div>
+
+<div class="card" onclick="handleCardClick(this)">
+<img loading="lazy" src="https://myanimelist.net/images/characters/6/122643.jpg">
+<div class="name">Mad Scientist</div>
+</div>
+
+<div class="card" onclick="handleCardClick(this)">
+<img loading="lazy" src="https://myanimelist.net/images/characters/12/492885.jpg">
+<div class="name">American Virgin</div>
+</div>
+
+<div class="card" onclick="handleCardClick(this)">
+<img loading="lazy" src="https://encrypted-tbn0.gstatic.com/images?q=tbn:ANd9GcTbiINcWBrImGmuS4AoIHitiCMUdFegwk048g&s">
+<div class="name">Mayuri Shiina</div>
+</div>
+
+<div class="card" onclick="handleCardClick(this)">
+<img loading="lazy" src="https://myanimelist.net/images/characters/6/467646.jpg">
+<div class="name">Yuji Itadori</div>
+</div>
+
+<div class="card" onclick="handleCardClick(this)">
+<img loading="lazy" src="https://myanimelist.net/images/characters/12/422313.jpg">
+<div class="name">Nobara Kugisaki</div>
+</div>
+
+<div class="card" onclick="handleCardClick(this)">
+<img loading="lazy" src="https://preview.redd.it/how-strong-couldve-geto-been-at-his-full-potential-v0-q761rnitaltc1.jpeg?width=640&crop=smart&auto=webp&s=a578397a470c810e20468a23528e9a1410a475d6">
+<div class="name">Suguru Geto</div>
+</div>
+
+<div class="card" onclick="handleCardClick(this)">
+<img loading="lazy" src="https://myanimelist.net/images/characters/15/422168.jpg">
+<div class="name">Gojo Saturo</div>
+</div>
+
+<div class="card" onclick="handleCardClick(this)">
+<img loading="lazy" src="https://myanimelist.net/images/characters/14/349249.jpg">
+<div class="name">Megumin</div>
+</div>
+
+<div class="card" onclick="handleCardClick(this)">
+<img loading="lazy" src="https://myanimelist.net/images/characters/16/581424.jpg">
+<div class="name">Kento Nanami</div>
+</div>
+
+<div class="card" onclick="handleCardClick(this)">
+<img loading="lazy" src="https://myanimelist.net/images/characters/6/431152.jpg">
+<div class="name">Sukuna</div>
+</div>
+
+<div class="card" onclick="handleCardClick(this)">
+<img loading="lazy" src="https://myanimelist.net/images/characters/13/580250.jpg">
+<div class="name">Loid Forger</div>
+</div>
+
+<div class="card" onclick="handleCardClick(this)">
+<img loading="lazy" src="https://myanimelist.net/images/characters/11/457934.jpg">
+<div class="name">My Waifu❤️</div>
+</div>
+
+<div class="card" onclick="handleCardClick(this)">
+<img loading="lazy" src="https://myanimelist.net/images/characters/4/457933.jpg">
+<div class="name">Anya Forger</div>
+</div>
+
+<div class="card" onclick="handleCardClick(this)">
+<img loading="lazy" src="https://i.pinimg.com/736x/fb/92/a8/fb92a8a4764cea9db378cb136c5f255c.jpg">
+<div class="name">Bond Forger</div>
+</div>
+
+<div class="card" onclick="handleCardClick(this)">
+<img loading="lazy" src="https://myanimelist.net/images/characters/14/528424.jpg">
+<div class="name">Damian Desmond</div>
+</div>
+
+<div class="card" onclick="handleCardClick(this)">
+<img loading="lazy" src="https://myanimelist.net/images/characters/3/492407.jpg">
+<div class="name">Denji</div>
+</div>
+
+<div class="card" onclick="handleCardClick(this)">
+<img loading="lazy" src="https://static.beebom.com/wp-content/uploads/2022/10/Cute-Weakened-form-of-Pochita.jpg?w=640">
+<div class="name">Pochita</div>
+</div>
+
+<div class="card" onclick="handleCardClick(this)">
+<img loading="lazy" src="https://myanimelist.net/images/characters/4/489561.jpg">
+<div class="name">Mommyyyyy💦💦</div>
+</div>
+
+<div class="card" onclick="handleCardClick(this)">
+<img loading="lazy" src="https://myanimelist.net/images/characters/8/301302.jpg">
+<div class="name">Lord Kazuma</div>
+</div>
+
+<div class="card" onclick="handleCardClick(this)">
+<img loading="lazy" src="https://myanimelist.net/images/characters/7/494969.jpg">
+<div class="name">Power</div>
+</div>
+
+<div class="card" onclick="handleCardClick(this)">
+<img loading="lazy" src="https://myanimelist.net/images/characters/5/497163.jpg">
+<div class="name">Gabimaru</div>
+</div>
+
+<div class="card" onclick="handleCardClick(this)">
+<img loading="lazy" src="https://myanimelist.net/images/characters/8/497169.jpg">
+<div class="name">Sagiri</div>
+</div>
+
+<div class="card" onclick="handleCardClick(this)">
+<img loading="lazy" src="https://myanimelist.net/images/characters/10/508931.jpg">
+<div class="name">Shion</div>
+</div>
+
+<div class="card" onclick="handleCardClick(this)">
+<img loading="lazy" src="https://myanimelist.net/images/characters/9/497164.jpg">
+<div class="name">Yuzuriha</div>
+</div>
+
+<div class="card" onclick="handleCardClick(this)">
+<img loading="lazy" src="https://myanimelist.net/images/characters/5/497165.jpg">
+<div class="name">Aza Choubei</div>
+</div>
+
+<div class="card" onclick="handleCardClick(this)">
+<img loading="lazy" src="https://myanimelist.net/images/characters/6/63870.jpg">
+<div class="name">Light Yagami</div>
+</div>
+
+<div class="card" onclick="handleCardClick(this)">
+<img loading="lazy" src="https://myanimelist.net/images/characters/10/249647.jpg">
+<div class="name">L Lawliet</div>
+</div>
+
+<div class="card" onclick="handleCardClick(this)">
+<img loading="lazy" src="https://myanimelist.net/images/characters/5/30971.jpg">
+<div class="name">Misa Amane</div>
+</div>
+
+<div class="card" onclick="handleCardClick(this)">
+<img loading="lazy" src="https://myanimelist.net/images/characters/10/59125.jpg">
+<div class="name">Ryuk</div>
+</div>
+
+<div class="card" onclick="handleCardClick(this)">
+<img loading="lazy" src="https://static.wikitide.net/saimoewiki/a/af/Aqua_%28Konosuba%29_wiki_pfp.png">
+<div class="name">Aqua</div>
+</div>
+
+<div class="card" onclick="handleCardClick(this)">
+<img loading="lazy" src="https://ricedigital.co.uk/wp-content/uploads/2021/05/Darkness-Smiling-1024x516.jpg">
+<div class="name">Darkness</div>
+</div>
+
+<div class="card" onclick="handleCardClick(this)">
+<img loading="lazy" src="https://i.pinimg.com/736x/74/31/3c/74313c546f989776ec6e3d3c093f0fb6.jpg">
+<div class="name">Megumi(The Potential Guy)</div>
+</div>
+
+<div class="card" onclick="handleCardClick(this)">
+<img loading="lazy" src="https://encrypted-tbn0.gstatic.com/images?q=tbn:ANd9GcQlBEU1_gHjAEWlmFm4cTsSy5BOO1er3OQWEQ&s">
+<div class="name">Lost Guy</div>
+</div>
+
+<div class="card" onclick="handleCardClick(this)">
+<img loading="lazy" src="https://encrypted-tbn0.gstatic.com/images?q=tbn:ANd9GcRFwLvFWK-iYorfJEeZdZOf3GTABY_nMaFy3g&s">
+<div class="name">Todo(My Bradar)</div>
+</div>
+
+<div class="card" onclick="handleCardClick(this)">
+<img loading="lazy" src="https://i.pinimg.com/736x/e8/c2/a8/e8c2a8c49b311a1f8cef9dbe3cc18098.jpg">
+<div class="name">Aki Hayakawa</div>
+</div>
+
+<div class="card" onclick="handleCardClick(this)">
+<img loading="lazy" src="https://preview.redd.it/is-there-a-possibility-that-saitama-will-reconnect-with-his-v0-a68r1dfui7ce1.jpeg?auto=webp&s=af4114caff35705f8bc4fc3a7dd04e39427e4480">
+<div class="name">Caped Baldy</div>
+</div>
+
+<div class="card" onclick="handleCardClick(this)">
+<img loading="lazy" src="https://static.wikia.nocookie.net/deathbattle/images/1/1c/Portrait.ashketchum.png/revision/latest/thumbnail/width/360/height/450?cb=20240426202222">
+<div class="name">10 year old??</div>
+</div>
+
+<div class="card" onclick="handleCardClick(this)">
+<img loading="lazy" src="https://encrypted-tbn0.gstatic.com/images?q=tbn:ANd9GcSUD5s00MGRF8v8Bi5TIgDzAqEdy6oC2-t8CA&s">
+<div class="name">Pikachu</div>
+</div>
+
+<div class="card" onclick="handleCardClick(this)">
+<img loading="lazy" src="https://encrypted-tbn0.gstatic.com/images?q=tbn:ANd9GcRPaCHSBWv3_22s-Q87TKZfOAAqeVWHnw9rvg&s">
+<div class="name">Satoru Fujinuma</div>
+</div>
+
+<div class="card" onclick="handleCardClick(this)">
+<img loading="lazy" src="https://myanimelist.net/images/characters/12/307107.jpg">
+<div class="name">Kayo Hinazuki</div>
+</div>
+
+<div class="card" onclick="handleCardClick(this)">
+<img loading="lazy" src="https://myanimelist.net/images/characters/14/306057.jpg">
+<div class="name">Gaku Yashiro</div>
+</div>
+
+<div class="card" onclick="handleCardClick(this)">
+<img loading="lazy" src="https://www.superherotoystore.com/cdn/shop/articles/e33c2fa94c03efa06678116f80d62d0d_1c4bccf2-0e38-4f4c-8dcd-f51830857d15_708x.jpg?v=1757494254">
+<div class="name">Goku</div>
+</div>
+
+<div class="card" onclick="handleCardClick(this)">
+<img loading="lazy" src="https://dragonball.guru/wp-content/uploads/2021/03/vegeta-profile-400x400.png">
+<div class="name">Vegeta</div>
+</div>
+
+<div class="card" onclick="handleCardClick(this)">
+<img loading="lazy" src="https://myanimelist.net/images/characters/7/299262.jpg">
+<div class="name">Airi Katagiri</div>
+</div>
+
+<div class="card" onclick="handleCardClick(this)">
+<img loading="lazy" src="https://static0.gamerantimages.com/wordpress/wp-content/uploads/wm/2025/12/dragon-ball-piccolos-most-op-moments-game-rant-feature.jpg?w=1600&h=900&fit=crop">
+<div class="name">Piccolo</div>
+</div>
+
+<div class="card" onclick="handleCardClick(this)">
+<img loading="lazy" src="https://myanimelist.net/images/characters/5/300491.jpg">
+<div class="name">Sachiko Fujinuma</div>
+</div>
+
+<div class="card" onclick="handleCardClick(this)">
+<img loading="lazy" src="https://encrypted-tbn0.gstatic.com/images?q=tbn:ANd9GcTqBN5oCZWz4PFYbtiGrP9Yh_YH9zbzevRtmw&s">
+<div class="name">Bulma</div>
+</div>
+
+</div>
+
+<script>
+// ── State ─────────────────────────────────
+let pickMode    = false;
+let lockedCard  = null;   // the DOM card element that is locked
+
+// ── Counter ──────────────────────────────
+function updateCounter() {
+    const total = document.querySelectorAll('.card').length;
+    const grey  = document.querySelectorAll('.card.grayscale').length;
+    const rem   = total - grey;
+    document.getElementById('rem').textContent = rem;
+    document.getElementById('tot').textContent = total;
+    const dot = document.getElementById('counter');
+    dot.childNodes[0].textContent = rem === 0 ? '🔴 ' : rem <= 10 ? '🟡 ' : '🟢 ';
+}
+
+// ── Card click handler ────────────────────
+function handleCardClick(card) {
+    if (pickMode) {
+        // In pick mode — lock this card as secret character
+        lockCharacter(card);
+    } else {
+        // Normal mode — toggle grayscale
+        card.classList.toggle('grayscale');
+        updateCounter();
+    }
+}
+
+// ── Reset ─────────────────────────────────
+function resetAll() {
+    document.querySelectorAll('.card').forEach(c => {
+        c.classList.remove('grayscale');
+        c.classList.remove('locked-choice');
+    });
+    lockedCard = null;
+    document.getElementById('lockBtn').textContent  = '🔒 Lock My Character';
+    document.getElementById('lockBtn').style.borderColor = '';
+    document.getElementById('revealBtn').style.display = 'none';
+    cancelLock();
+    updateCounter();
+}
+
+
+
+// ── Lock pick flow ────────────────────────
+function startLockPick() {
+    if (lockedCard) {
+        // Already locked — ask if they want to change
+        if (!confirm('You already have a locked character. Pick a new one?')) return;
+        lockedCard.classList.remove('locked-choice');
+        lockedCard = null;
+    }
+    pickMode = true;
+    document.body.classList.add('pick-mode');
+    document.getElementById('lock-banner').classList.add('visible');
+    document.getElementById('lockBtn').textContent = '— picking…';
+}
+
+function cancelLock() {
+    pickMode = false;
+    document.body.classList.remove('pick-mode');
+    document.getElementById('lock-banner').classList.remove('visible');
+    if (!lockedCard) document.getElementById('lockBtn').textContent = '🔒 Lock My Character';
+}
+
+function lockCharacter(card) {
+    // Remove old lock if any
+    if (lockedCard) lockedCard.classList.remove('locked-choice');
+
+    lockedCard = card;
+    card.classList.remove('grayscale'); // make sure it's visible
+    card.classList.add('locked-choice');
+
+    pickMode = false;
+    document.body.classList.remove('pick-mode');
+    document.getElementById('lock-banner').classList.remove('visible');
+    document.getElementById('lockBtn').textContent = '🔒 Locked!';
+    document.getElementById('lockBtn').style.borderColor = '#e63946';
+    document.getElementById('revealBtn').style.display = 'inline-block';
+
+    updateCounter();
+}
+
+// ── Reveal overlay ────────────────────────
+function revealChoice() {
+    if (!lockedCard) return;
+    const img  = lockedCard.querySelector('img').src;
+    const name = lockedCard.querySelector('.name').textContent;
+    document.getElementById('reveal-img').src        = img;
+    document.getElementById('reveal-name').textContent = name;
+    document.getElementById('reveal-overlay').classList.add('visible');
+}
+
+function closeReveal() {
+    document.getElementById('reveal-overlay').classList.remove('visible');
+}
+
+// init
+updateCounter();
+</script>
+
+</body>
+</html>
